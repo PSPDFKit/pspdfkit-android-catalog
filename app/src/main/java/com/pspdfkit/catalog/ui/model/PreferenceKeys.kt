@@ -36,6 +36,7 @@ object PreferenceKeys {
     val ClearAppData = stringPreferencesKey("clear_app_data")
     val EnableAnnotationEditing = booleanPreferencesKey("enable_annotation_editing")
     val EnableAnnotationRotation = booleanPreferencesKey("enable_annotation_rotation")
+    val LegacyPropertyInspector = booleanPreferencesKey("legacy_property_inspector")
     val AnnotationReplies = stringPreferencesKey("annotation_reply_features")
     val EnableTextSelection = booleanPreferencesKey("enable_text_selection")
     val EnableFormEditing = booleanPreferencesKey("enable_form_editing")

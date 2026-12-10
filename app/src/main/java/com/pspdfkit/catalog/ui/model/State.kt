@@ -76,6 +76,7 @@ data class State(
             Pair(PreferenceKeys.RestoreLastViewedPage, false),
             Pair(PreferenceKeys.EnableAnnotationEditing, true),
             Pair(PreferenceKeys.EnableAnnotationRotation, true),
+            Pair(PreferenceKeys.LegacyPropertyInspector, false),
             Pair(PreferenceKeys.AnnotationReplies, AnnotationReplyFeatures.ENABLED.name),
             Pair(PreferenceKeys.EnableTextSelection, true),
             Pair(PreferenceKeys.EnableFormEditing, true),
@@ -123,6 +124,9 @@ fun State.getPdfActivityConfigurationBuilder(context: Context): PdfActivityConfi
     configuration.pageLabelsEnabled(showPageLabels)
     configuration.annotationEditingEnabled(enableAnnotationEditing)
     configuration.annotationRotationEnabled(enableAnnotationRotation)
+    // Lets every example be compared with the View inspector the Compose one replaces.
+    @Suppress("DEPRECATION")
+    configuration.setLegacyPropertyInspectorEnabled(legacyPropertyInspector)
     configuration.formEditingEnabled(enableFormEditing)
     configuration.printingEnabled(showPrintAction)
     configuration.textSelectionEnabled(enableTextSelection)
@@ -217,6 +221,10 @@ val State.enableAnnotationEditing: Boolean
 val State.enableAnnotationRotation: Boolean
     get() =
         preferences[PreferenceKeys.EnableAnnotationRotation] as Boolean
+
+val State.legacyPropertyInspector: Boolean
+    get() =
+        preferences[PreferenceKeys.LegacyPropertyInspector] as Boolean
 
 val State.annotationReplies: String
     get() =

@@ -26,8 +26,6 @@ import com.pspdfkit.forms.ComboBoxFormElement;
 import com.pspdfkit.forms.ListBoxFormElement;
 import com.pspdfkit.ui.PdfFragment;
 import com.pspdfkit.ui.forms.FormEditingBar;
-import com.pspdfkit.ui.inspector.PropertyInspectorCoordinatorLayout;
-import com.pspdfkit.ui.inspector.forms.FormEditingInspectorController;
 import com.pspdfkit.ui.special_mode.controller.FormEditingController;
 import com.pspdfkit.ui.special_mode.manager.FormManager;
 
@@ -52,15 +50,17 @@ public class FormEditingInFragmentExample extends SdkExample {
     }
 
     /**
-     * This example shows how to incorporate form editing UI into the custom activity using {@link
+     * This example shows how to incorporate editing UI into a custom activity built around {@link
      * PdfFragment}. This includes 2 UI components:
      *
      * <ul>
      *   <li>Form editing bar - helps with form filling, provides buttons for navigating between form
      *       elements when editing forms. Usually displayed above soft-keyboard or at the bottom of the
-     *       screen.
-     *   <li>Form editing inspector - bottom sheet showing options of choice form elements ({@link
-     *       ComboBoxFormElement} and {@link ListBoxFormElement})
+     *       screen. The activity adds and binds it.
+     *   <li>Property inspector - the sheet showing options of choice form elements ({@link
+     *       ComboBoxFormElement} and {@link ListBoxFormElement}), and the properties of a selected
+     *       annotation when its popup's style button is tapped. The fragment shows it itself, above the
+     *       form editing bar, because its configuration enables the fragment property inspector.
      * </ul>
      */
     public static class FormEditingInFragmentActivity extends AppCompatActivity
@@ -71,17 +71,6 @@ public class FormEditingInFragmentExample extends SdkExample {
 
         /** Fragment that displays the PDF document. */
         private PdfFragment fragment;
-
-        /**
-         * Coordinator for property inspectors displayed in bottom sheet. Needs to be part of the
-         * activity layout.
-         */
-        private PropertyInspectorCoordinatorLayout inspectorCoordinatorLayout;
-
-        /**
-         * Controller managing lifecycle of form editing inspector while form editing mode is active.
-         */
-        private FormEditingInspectorController formEditingInspectorController;
 
         /**
          * Auxiliary view that provides buttons for navigating between form fields in tab order,
@@ -102,10 +91,6 @@ public class FormEditingInFragmentExample extends SdkExample {
             setContentView(R.layout.activity_form_editing_fragment);
             setSupportActionBar(null);
 
-            // Use this if you want to use form inspector when editing form fields.
-            inspectorCoordinatorLayout = findViewById(R.id.inspectorCoordinatorLayout);
-            formEditingInspectorController = new FormEditingInspectorController(this, inspectorCoordinatorLayout);
-
             // Use this if you want to use form editing bar at the bottom of the screen.
             formEditingBar = findViewById(R.id.formEditingBar);
 
@@ -117,10 +102,14 @@ public class FormEditingInFragmentExample extends SdkExample {
                 return;
             }
 
-            // PdfFragment configuration is provided with the launching intent.
-            final PdfConfiguration configuration = activityConfiguration != null
-                    ? activityConfiguration.getConfiguration()
-                    : new PdfConfiguration.Builder().build();
+            // PdfFragment configuration is provided with the launching intent. No PdfActivity hosts the
+            // fragment here, so let it show the property inspector itself.
+            @SuppressWarnings("deprecation") // Java has no named-argument PdfConfiguration.copy().
+            final PdfConfiguration configuration = (activityConfiguration != null
+                            ? new PdfConfiguration.Builder(activityConfiguration.getConfiguration())
+                            : new PdfConfiguration.Builder())
+                    .setFragmentPropertyInspectorEnabled(true)
+                    .build();
 
             // Initialize PdfFragment now
             initPdfFragment(uri, configuration);
@@ -145,29 +134,27 @@ public class FormEditingInFragmentExample extends SdkExample {
         @Override
         protected void onDestroy() {
             super.onDestroy();
-            fragment.removeOnFormElementEditingModeChangeListener(this);
+            // onCreate finishes before creating the fragment when the intent has no document.
+            if (fragment != null) fragment.removeOnFormElementEditingModeChangeListener(this);
         }
 
         @Override
         public void onEnterFormElementEditingMode(@NonNull FormEditingController controller) {
             // When entering the form editing mode we need to bind required UI components to provided
             // form editing controller.
-            // These will animate form inspector and form editing bar into view if necessary.
-            formEditingInspectorController.bindFormEditingController(controller);
+            // This animates the form editing bar into view if necessary.
             formEditingBar.bindController(controller);
         }
 
         @Override
         public void onChangeFormElementEditingMode(@NonNull FormEditingController controller) {
-            // Nothing to be done here, bound form editing bar and form editing inspector controller
-            // will pick up the changes.
+            // Nothing to be done here, the bound form editing bar picks up the changes.
         }
 
         @Override
         public void onExitFormElementEditingMode(@NonNull FormEditingController controller) {
             // Once we're done with form editing, unbind the editing controller
-            // from the UI, this will animate form editing bar and inspector from view.
-            formEditingInspectorController.unbindFormEditingController();
+            // from the UI, this will animate the form editing bar from view.
             formEditingBar.unbindController();
         }
     }

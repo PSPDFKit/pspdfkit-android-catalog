@@ -15,7 +15,6 @@ import com.pspdfkit.catalog.examples.java.AnnotationOverlayExample
 import com.pspdfkit.catalog.examples.java.AnnotationSelectionCustomizationExample
 import com.pspdfkit.catalog.examples.java.AnnotationToolbarCustomItemsExample
 import com.pspdfkit.catalog.examples.java.AnnotationToolbarGroupingExample
-import com.pspdfkit.catalog.examples.java.CustomAnnotationInspectorExample
 import com.pspdfkit.catalog.examples.java.CustomDocumentDownloadExample
 import com.pspdfkit.catalog.examples.java.CustomElectronicSignatureExample
 import com.pspdfkit.catalog.examples.java.CustomFormHighlightColorExample
@@ -44,6 +43,7 @@ import com.pspdfkit.catalog.examples.kotlin.AnnotationToolbarUserEditableExample
 import com.pspdfkit.catalog.examples.kotlin.AnnotationWithAlphaCreationExample
 import com.pspdfkit.catalog.examples.kotlin.BookmarkHighlightingExample
 import com.pspdfkit.catalog.examples.kotlin.CombineElectronicSignaturesWithDigitalSigningExample
+import com.pspdfkit.catalog.examples.kotlin.ComposeInspectorCustomizationExample
 import com.pspdfkit.catalog.examples.kotlin.ComposeSplitScreenExample
 import com.pspdfkit.catalog.examples.kotlin.ConstructionExample
 import com.pspdfkit.catalog.examples.kotlin.ConvertHtmlToPdfExample
@@ -200,7 +200,7 @@ fun getSectionsWithExamples(context: Context) = listOf(
         AnnotationConfigurationExample(context),
         AnnotationFlagsExample(context),
         AnnotationSelectionCustomizationExample(context),
-        CustomAnnotationInspectorExample(context),
+        ComposeInspectorCustomizationExample(context),
         CustomStampAnnotationsExample(context),
         AnnotationOverlayExample(context),
         AnnotationOverlayVisibilityExample(context),

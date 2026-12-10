@@ -11,7 +11,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.pspdfkit.catalog.BuildConfig;
 import com.pspdfkit.catalog.utils.StringUtils;
 import com.pspdfkit.document.download.DownloadJob;
 import com.pspdfkit.document.download.DownloadRequest;
@@ -20,26 +19,32 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.io.File;
-import java.io.FilenameFilter;
+import java.io.IOException;
+import java.util.regex.Pattern;
 
 /**
  * Helper class for asynchronously pulling a PDF document from the app's assets into the internal
  * device storage.
  */
-@SuppressWarnings("ResultOfMethodCallIgnored")
 public class ExtractAssetTask {
     private static final String PREFS_NAME = "PSPDFCatalog.ExtractAssetTask";
 
     /**
-     * The catalog app keeps track of the last used version code. Whenever this version code
-     * changes, it will automatically clean up all extracted assets, to make sure the newest version
-     * of assets is correctly copied to the device.
+     * When the installed APK was last updated. Extracted assets are deleted whenever this changes, so
+     * an install over an older build never reopens a copy that build modified (for example a page
+     * order saved by the document editor). The version code can't be used: it is the same for every
+     * Catalog build.
      */
-    private static final String PREF_LAST_USED_VERSION = "PSPDFCatalog.LAST_USED_VERSION";
+    private static final String PREF_LAST_UPDATE_TIME = "PSPDFCatalog.LAST_UPDATE_TIME";
 
-    /** Filter for listing files that have the ".pdf" file extension. */
-    private static final FilenameFilter PDF_FILTER =
-            (dir, filename) -> filename.length() > 4 && ".pdf".equals(filename.substring(filename.length() - 4));
+    /** Every extracted asset lives under this directory, so cleaning up is deleting it. */
+    private static final String EXTRACTED_ASSETS_DIR = "extracted-assets";
+
+    /**
+     * Name of an asset copy extracted by an older build straight into {@code getFilesDir()}:
+     * {@code <asset>_<sha1 of example title>[.<extension>]}.
+     */
+    private static final Pattern LEGACY_EXTRACTED_ASSET = Pattern.compile(".+_[0-9a-f]{40}(\\.[^.]+)?");
 
     /**
      * Extracts the file at {@code assetPath} from the app's assets into the private app directory.
@@ -133,10 +138,11 @@ public class ExtractAssetTask {
                     final File outputFile;
                     if (fileExtension != null) {
                         outputFile = new File(
-                                context.getFilesDir(),
+                                getExtractedAssetsDir(context),
                                 assetPath + "_" + StringUtils.sha1(exampleTitle) + "." + fileExtension);
                     } else {
-                        outputFile = new File(context.getFilesDir(), assetPath + "_" + StringUtils.sha1(exampleTitle));
+                        outputFile = new File(
+                                getExtractedAssetsDir(context), assetPath + "_" + StringUtils.sha1(exampleTitle));
                     }
                     final DownloadRequest request = new DownloadRequest.Builder(context)
                             .source(new AssetDownloadSource(context, assetPath))
@@ -161,27 +167,41 @@ public class ExtractAssetTask {
                 .subscribeOn(Schedulers.io());
     }
 
-    /** Checks if all extracted assets are still up-to-date, and if not, cleans up those assets. */
-    private static void cleanUpOldAssets(@NonNull final Context context) {
-        final SharedPreferences preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        final int lastUsedVersionCode = preferences.getInt(PREF_LAST_USED_VERSION, -1);
+    @NonNull
+    private static File getExtractedAssetsDir(@NonNull final Context context) {
+        return new File(context.getFilesDir(), EXTRACTED_ASSETS_DIR);
+    }
 
-        // If the last catalog version that was used while extracting is older than the current
-        // version
-        // we clean up all extracted assets.
-        if (lastUsedVersionCode < BuildConfig.VERSION_CODE) {
-            final File outputDir = context.getFilesDir();
-            if (outputDir.exists()) {
-                for (File document : outputDir.listFiles(PDF_FILTER)) {
-                    document.delete();
-                }
+    /** Deletes all extracted assets if the app was installed or updated since they were extracted. */
+    private static synchronized void cleanUpOldAssets(@NonNull final Context context) throws Exception {
+        final SharedPreferences preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        final long lastUpdateTime =
+                context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+        if (preferences.getLong(PREF_LAST_UPDATE_TIME, -1L) == lastUpdateTime) return;
+
+        final File extractedAssetsDir = getExtractedAssetsDir(context);
+        if (extractedAssetsDir.exists() && !deleteRecursively(extractedAssetsDir)) {
+            throw new IOException("Could not delete extracted assets in " + extractedAssetsDir);
+        }
+        final File[] legacyCopies = context.getFilesDir()
+                .listFiles(file -> file.isFile()
+                        && LEGACY_EXTRACTED_ASSET.matcher(file.getName()).matches());
+        if (legacyCopies != null) {
+            for (File legacyCopy : legacyCopies) {
+                if (!legacyCopy.delete()) throw new IOException("Could not delete " + legacyCopy);
             }
         }
+        preferences.edit().putLong(PREF_LAST_UPDATE_TIME, lastUpdateTime).apply();
+    }
 
-        preferences
-                .edit()
-                .putInt(PREF_LAST_USED_VERSION, BuildConfig.VERSION_CODE)
-                .apply();
+    private static boolean deleteRecursively(@NonNull final File file) {
+        final File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (!deleteRecursively(child)) return false;
+            }
+        }
+        return file.delete();
     }
 
     /** Listens for document extraction events. */

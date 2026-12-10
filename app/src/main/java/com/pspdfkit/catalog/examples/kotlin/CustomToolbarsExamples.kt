@@ -115,10 +115,6 @@ import com.pspdfkit.ui.PdfActivity
 import com.pspdfkit.ui.PdfActivityIntentBuilder
 import com.pspdfkit.ui.PdfFragment
 import com.pspdfkit.ui.annotations.OnAnnotatingModeChangeListener
-import com.pspdfkit.ui.inspector.PropertyInspectorCoordinatorLayout
-import com.pspdfkit.ui.inspector.annotation.AnnotatingInspectorController
-import com.pspdfkit.ui.inspector.annotation.DefaultAnnotationCreationInspectorController
-import com.pspdfkit.ui.inspector.annotation.DefaultAnnotationEditingInspectorController
 import com.pspdfkit.ui.special_mode.controller.AnnotatingController
 import com.pspdfkit.utils.getSupportParcelableExtra
 import kotlinx.collections.immutable.persistentListOf
@@ -625,8 +621,8 @@ class CustomChromePdfActivity : PdfActivity() {
  * - [PdfFragmentToolbarBinder] keeps the host's undo/redo items and tool selection in sync;
  *   [AnnotationToolbarBinder] shows the SDK annotation bar when annotating starts (the
  *   fragment's [OnAnnotatingModeChangeListener] tells us when to attach and detach).
- * - [DefaultAnnotationCreationInspectorController] / [DefaultAnnotationEditingInspectorController]
- *   provide the annotation property inspector on a [PropertyInspectorCoordinatorLayout].
+ * - The fragment shows the annotation property inspector itself, enabled with
+ *   `isFragmentPropertyInspectorEnabled` in its configuration.
  */
 class ScaffoldHostedFragmentActivity :
     AppCompatActivity(),
@@ -634,12 +630,8 @@ class ScaffoldHostedFragmentActivity :
     private var fragment: PdfFragment? = null
     private lateinit var annotationToolbarBinder: AnnotationToolbarBinder
     private lateinit var fragmentBinder: PdfFragmentToolbarBinder
-    private lateinit var inspectorCoordinatorLayout: PropertyInspectorCoordinatorLayout
-    private lateinit var annotationCreationInspectorController: AnnotatingInspectorController
-    private lateinit var annotationEditingInspectorController: AnnotatingInspectorController
     private val subscriptions = mutableListOf<ToolbarSubscription>()
     private var creationToolbarShown = false
-    private var editingInspectorBound = false
     private var fragmentBinderAttached = false
 
     /** The resolved theme of the hosted configuration — see `CatalogTheme` in [mountComposeScaffold]. */
@@ -673,21 +665,13 @@ class ScaffoldHostedFragmentActivity :
         super.onCreate(savedInstanceState)
         val uri = intent.getSupportParcelableExtra(EXTRA_URI, Uri::class.java)!!
         val viewInterop = intent.getBooleanExtra(EXTRA_VIEW_INTEROP, false)
-        val pdfConfiguration = activityConfiguration.configuration
+        // The fragment shows the property inspector itself; no PdfActivity hosts it here.
+        val pdfConfiguration = activityConfiguration.configuration.copy(isFragmentPropertyInspectorEnabled = true)
 
         val coordinator = nutrientToolbarCoordinator()
         annotationToolbarBinder = AnnotationToolbarBinder(coordinator)
         fragmentBinder = PdfFragmentToolbarBinder(coordinator)
         supportFragmentManager.registerFragmentLifecycleCallbacks(lifecycleCallbacks, false)
-
-        // The annotation property inspector: controllers bind to the AnnotatingController when
-        // annotating starts (see the OnAnnotatingModeChangeListener callbacks below) and render
-        // into this coordinator layout, overlaid above the document.
-        inspectorCoordinatorLayout = PropertyInspectorCoordinatorLayout(this).apply {
-            elevation = 16.dp.value * resources.displayMetrics.density
-        }
-        annotationCreationInspectorController = DefaultAnnotationCreationInspectorController(this, inspectorCoordinatorLayout)
-        annotationEditingInspectorController = DefaultAnnotationEditingInspectorController(this, inspectorCoordinatorLayout)
 
         val fragment = (supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? PdfFragment)
             ?: PdfFragment.newInstance(uri, pdfConfiguration)
@@ -757,7 +741,17 @@ class ScaffoldHostedFragmentActivity :
 
     /** The Compose-scaffold shape: [NutrientToolbars] owns placement; content pads itself. */
     private fun mountComposeScaffold(coordinator: ToolbarCoordinator, fragment: PdfFragment) {
-        setContent {
+        // FragmentManager restores the fragment in onStart, before Compose may create AndroidView, so mount
+        // the container synchronously and let the scaffold take it over. A factory that runs again reuses it.
+        val root = FrameLayout(this)
+        val documentHost = FrameLayout(this).apply {
+            addView(FragmentContainerView(context).apply { id = R.id.fragmentContainer }, matchParentParams())
+        }
+        root.addView(documentHost, matchParentParams())
+        val compose = ComposeView(this)
+        root.addView(compose, matchParentParams())
+        setContentView(root)
+        compose.setContent {
             CatalogTheme(darkTheme = isNightTheme) {
                 NutrientToolbars(
                     coordinator = coordinator,
@@ -773,14 +767,9 @@ class ScaffoldHostedFragmentActivity :
                     // The scaffold's content contract: consume LocalToolbarContentInset so the
                     // document clears a top-docked bar; the document view itself adds nothing.
                     AndroidView(
-                        factory = { context ->
-                            FrameLayout(context).apply {
-                                addView(
-                                    FragmentContainerView(context).apply { id = R.id.fragmentContainer },
-                                    matchParentParams(),
-                                )
-                                addView(inspectorCoordinatorLayout, matchParentParams())
-                            }
+                        factory = {
+                            (documentHost.parent as? ViewGroup)?.removeView(documentHost)
+                            documentHost
                         },
                         modifier = Modifier
                             .fillMaxSize()
@@ -803,7 +792,6 @@ class ScaffoldHostedFragmentActivity :
         // Mount the SDK toolbar stack over the document: docking wiring follows the view's
         // window-attach lifecycle, so there is nothing to release on teardown.
         root.addView(nutrientToolbarsComposeView(this, coordinator, showMainToolbar = true), matchParentParams())
-        root.addView(inspectorCoordinatorLayout, matchParentParams())
         setContentView(root)
         if (supportFragmentManager.findFragmentById(R.id.fragmentContainer) == null) {
             supportFragmentManager.commit { add(R.id.fragmentContainer, fragment) }
@@ -827,38 +815,19 @@ class ScaffoldHostedFragmentActivity :
     }
 
     override fun onEnterAnnotatingMode(controller: AnnotatingController) {
-        // An annotation tool is active: show the creation toolbar and bind its inspector.
+        // An annotation tool is active: show the creation toolbar.
         if (controller.activeAnnotationTool != null && !creationToolbarShown) {
-            annotationCreationInspectorController.bindController(controller)
             annotationToolbarBinder.attach(controller)
             creationToolbarShown = true
         }
-        // Annotations are selected: bind the editing inspector.
-        if (controller.hasCurrentlySelectedAnnotations() && !editingInspectorBound) {
-            annotationEditingInspectorController.bindController(controller)
-            editingInspectorBound = true
-        }
     }
 
-    override fun onChangeAnnotatingMode(controller: AnnotatingController) {
-        if (controller.hasCurrentlySelectedAnnotations() && !editingInspectorBound) {
-            annotationEditingInspectorController.bindController(controller)
-            editingInspectorBound = true
-        } else if (!controller.hasCurrentlySelectedAnnotations() && editingInspectorBound) {
-            annotationEditingInspectorController.unbindController()
-            editingInspectorBound = false
-        }
-    }
+    override fun onChangeAnnotatingMode(controller: AnnotatingController) = Unit
 
     override fun onExitAnnotatingMode(controller: AnnotatingController) {
         if (controller.activeAnnotationTool == null && creationToolbarShown) {
             annotationToolbarBinder.detach()
-            annotationCreationInspectorController.unbindController()
             creationToolbarShown = false
-        }
-        if (!controller.hasCurrentlySelectedAnnotations() && editingInspectorBound) {
-            annotationEditingInspectorController.unbindController()
-            editingInspectorBound = false
         }
     }
 

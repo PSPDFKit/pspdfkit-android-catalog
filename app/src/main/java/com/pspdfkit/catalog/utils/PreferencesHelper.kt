@@ -38,6 +38,7 @@ import com.pspdfkit.catalog.utils.CatalogPreferences.grayscale
 import com.pspdfkit.catalog.utils.CatalogPreferences.hideUiWhenCreatingAnnotations
 import com.pspdfkit.catalog.utils.CatalogPreferences.inlineSearch
 import com.pspdfkit.catalog.utils.CatalogPreferences.invertPageColors
+import com.pspdfkit.catalog.utils.CatalogPreferences.legacyPropertyInspector
 import com.pspdfkit.catalog.utils.CatalogPreferences.pageLayout
 import com.pspdfkit.catalog.utils.CatalogPreferences.restoreLastViewedPage
 import com.pspdfkit.catalog.utils.CatalogPreferences.scrollContinuously
@@ -167,6 +168,11 @@ object CatalogPreferences {
     fun enableAnnotationRotation(context: Context) = CheckboxPreference(
         title = context.getString(R.string.checkbox_preference_enable_annotation_rotation),
         key = PreferenceKeys.EnableAnnotationRotation,
+    )
+
+    fun legacyPropertyInspector(context: Context) = CheckboxPreference(
+        title = context.getString(R.string.checkbox_preference_legacy_property_inspector),
+        key = PreferenceKeys.LegacyPropertyInspector,
     )
 
     fun annotationReplies(context: Context) = RadioPreference(
@@ -302,6 +308,7 @@ fun preferenceSections(context: Context): List<PreferencesSection> = listOf(
             arrayOf(
                 enableAnnotationEditing(context),
                 enableAnnotationRotation(context),
+                legacyPropertyInspector(context),
                 annotationReplies(context),
             ),
         ),

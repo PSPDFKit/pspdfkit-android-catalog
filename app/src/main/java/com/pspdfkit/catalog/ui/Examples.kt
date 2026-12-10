@@ -39,7 +39,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.pspdfkit.catalog.BuildConfig
@@ -237,6 +242,24 @@ fun ExampleHeader(
     }
 }
 
+/**
+ * Renders the `backtick` spans of an example title or description as inline code. The website's
+ * sample pages are generated from the same strings and render the backticks as Markdown.
+ */
+@Composable
+private fun withInlineCode(text: String): AnnotatedString {
+    val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace, background = MaterialTheme.colorScheme.surfaceVariant)
+    return remember(text, codeStyle) {
+        val parts = text.split('`')
+        require(parts.size % 2 == 1) { "Unbalanced backticks in example string: $text" }
+        buildAnnotatedString {
+            parts.forEachIndexed { index, part ->
+                if (index % 2 == 1) withStyle(codeStyle) { append(part) } else append(part)
+            }
+        }
+    }
+}
+
 @Composable
 fun ExampleListItem(title: String, description: String, exampleLanguage: SdkExample.ExampleLanguage) {
     Row(
@@ -254,7 +277,7 @@ fun ExampleListItem(title: String, description: String, exampleLanguage: SdkExam
         ) {
             Text(
                 modifier = Modifier.alpha(AlphaDefs.TITLE),
-                text = title,
+                text = withInlineCode(title),
                 style = MaterialTheme.typography.displayMedium,
             )
             Text(
@@ -262,7 +285,7 @@ fun ExampleListItem(title: String, description: String, exampleLanguage: SdkExam
                 Modifier
                     .padding(end = 32.dp)
                     .alpha(AlphaDefs.HALF),
-                text = description,
+                text = withInlineCode(description),
                 style = MaterialTheme.typography.titleSmall,
             )
         }
